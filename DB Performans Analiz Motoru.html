@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DumanBet | Agent Performans Analizi</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { 
+            --duman-green: #75B900; 
+            --duman-yellow: #FBCF46; 
+            --bg: #121212; 
+            --card-bg: #ffffff;
+            --best: #2563eb; /* Mavi */
+            --worst: #ef4444; /* Kırmızı */
+        }
+        body { font-family: 'Inter', sans-serif; background-color: #f0f2f5; margin: 0; padding: 0; color: #1e293b; }
+        
+        /* Header & Logo */
+        header { background: var(--bg); padding: 20px; color: white; display: flex; align-items: center; justify-content: center; gap: 15px; border-bottom: 5px solid var(--duman-green); }
+        .logo { background: var(--duman-green); color: black; font-weight: 900; padding: 10px 20px; border-radius: 4px; font-size: 24px; letter-spacing: -1px; }
+        .logo span { color: var(--duman-yellow); }
+
+        .container { max-width: 1300px; margin: 30px auto; background: var(--card-bg); padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        h2 { border-left: 5px solid var(--duman-green); padding-left: 15px; color: #334155; margin-top: 30px; }
+        
+        /* Form Elemanları */
+        textarea { width: 100%; height: 120px; padding: 15px; border: 2px dashed #cbd5e1; border-radius: 8px; margin-bottom: 15px; outline: none; transition: 0.3s; }
+        textarea:focus { border-color: var(--duman-green); }
+        
+        .btn { background: var(--duman-green); color: white; border: none; padding: 12px 25px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 15px; transition: 0.3s; text-transform: uppercase; }
+        .btn:hover { background: #5a8e00; transform: translateY(-2px); }
+        .btn-yellow { background: var(--duman-yellow); color: #000; }
+
+        /* Grafik Düzeni */
+        .chart-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 25px; }
+        .chart-container { background: #fff; padding: 15px; border: 1px solid #e2e8f0; border-radius: 12px; height: 320px; position: relative; }
+        
+        /* Tablo Stilleri */
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
+        th { background: #f8fafc; color: #64748b; font-weight: 600; padding: 12px; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid #f1f5f9; }
+        tr:hover { background-color: #fafff0; }
+        
+        .hidden { display: none; }
+        .warning-box { background: #fffbeb; border-left: 5px solid var(--duman-yellow); padding: 15px; margin: 20px 0; border-radius: 8px; font-size: 14px; }
+        input[type="number"] { width: 80px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; text-align: center; }
+        
+        .score-badge { background: #f1f5f9; padding: 5px 10px; border-radius: 20px; font-weight: bold; }
+        .total-score { font-size: 18px; color: var(--duman-green); font-weight: 800; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">DUMAN<span>BET</span></div>
+    <div style="font-size: 20px; font-weight: 300;">PERFORMANS ANALİZ SİSTEMİ</div>
+</header>
+
+<div class="container">
+    <!-- ADIM 1 -->
+    <section id="step1">
+        <h2>1. Veri Girişi</h2>
+        <p>Google Sheets'ten kopyaladığınız tabloyu buraya yapıştırın:</p>
+        <textarea id="pasteArea" placeholder="İsim	Toplam Chat	Saat Başı... verileri yapıştırın"></textarea>
+        <button class="btn" onclick="parseData()">Verileri İşle</button>
+        
+        <div id="parsedArea" class="hidden">
+            <h3>Ham Veri Kontrolü</h3>
+            <table id="inputTable">
+                <thead>
+                    <tr>
+                        <th>İsim</th><th>Toplam Chat</th><th>Saat Başı</th><th>Memnuniyet</th>
+                        <th>Karşılama</th><th>Cevap S.</th><th>Ort. Chat</th><th>Cevapsız</th>
+                    </tr>
+                </thead>
+                <tbody id="inputBody"></tbody>
+            </table>
+            <button class="btn btn-yellow" onclick="generateCharts()">Analiz Et ve Grafikleri Göster</button>
+        </div>
+    </section>
+
+    <!-- ADIM 2 -->
+    <section id="step2" class="hidden">
+        <h2>2. Metrik Bazlı Başarı Sıralaması</h2>
+        <div class="warning-box">
+            ℹ️ <b>Renk Bilgisi:</b> <span style="color:var(--best)">■</span> En İyi Performans | <span style="color:var(--worst)">■</span> En Kötü Performans | <span style="color:var(--duman-green)">■</span> Diğerleri.
+            <br><small>Not: Ters metriklerde (süreler) düşük değer en iyi (mavi) olarak işaretlenir.</small>
+        </div>
+        <div class="chart-grid" id="chartGrid"></div>
+        <div style="text-align:center; margin-top:30px;">
+            <button class="btn" onclick="showNormalizationStep()">Normalizasyon ve Puanlamaya Geç</button>
+        </div>
+    </section>
+
+    <!-- ADIM 3 -->
+    <section id="step3" class="hidden">
+        <h2>3. Min-Max ve Ağırlık Ayarları</h2>
+        <div class="chart-grid">
+            <div style="grid-column: span 2;">
+                <table id="minMaxTable">
+                    <thead><tr><th>Metrik</th><th>Min</th><th>Max</th></tr></thead>
+                    <tbody id="minMaxBody"></tbody>
+                </table>
+            </div>
+            <div>
+                <table id="weightTable">
+                    <thead><tr><th>Metrik Ağırlığı (%)</th></tr></thead>
+                    <tbody id="weightBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div style="text-align:center;">
+            <button class="btn" onclick="calculateFinal()">Puanları Hesapla ve Sırala</button>
+        </div>
+    </section>
+
+    <!-- ADIM 4 -->
+    <section id="step4" class="hidden">
+        <h2>4. Nihai Performans Tablosu (Sıralı)</h2>
+        <div id="finalResultArea"></div>
+    </section>
+</div>
+
+<script>
+    const metrics = [
+        { name: "Toplam Chat", type: "normal", weight: 15 },
+        { name: "Saat Başı Chat", type: "normal", weight: 20 },
+        { name: "Sohbet Memnuniyeti", type: "normal", weight: 10 },
+        { name: "Chat Karşılama Süresi", type: "inverse", weight: 20 },
+        { name: "Üye Sorularını Cevap Süresi", type: "inverse", weight: 15 },
+        { name: "Ortalama 1 Chat Süresi", type: "inverse", weight: 10 },
+        { name: "Cevapsız Chat Sayısı", type: "inverse", weight: 10 }
+    ];
+
+    let agentData = [];
+
+    function parseData() {
+        const rawText = document.getElementById('pasteArea').value.trim();
+        if (!rawText) return;
+        const lines = rawText.split('\n');
+        const tbody = document.getElementById('inputBody');
+        tbody.innerHTML = ''; agentData = [];
+
+        lines.forEach(line => {
+            const cols = line.split('\t');
+            if (cols[0].toLowerCase().includes("isim") || cols.length < 8) return;
+            const name = cols[0].trim();
+            const vals = cols.slice(1, 8).map(v => parseFloat(v.replace(',', '.')) || 0);
+            agentData.push({ name, vals });
+            tbody.innerHTML += `<tr><td><b>${name}</b></td>${vals.map(v => `<td>${v}</td>`).join('')}</tr>`;
+        });
+        document.getElementById('parsedArea').classList.remove('hidden');
+    }
+
+    function generateCharts() {
+        document.getElementById('step2').classList.remove('hidden');
+        const grid = document.getElementById('chartGrid');
+        grid.innerHTML = '';
+
+        // İlk 6 Metrik İçin Grafik (Cevapsız Chat hariç veya istenirse eklenebilir, 6 dendiği için ilk 6)
+        for(let i=0; i<6; i++) {
+            grid.innerHTML += `<div class="chart-container"><canvas id="chart-${i}"></canvas></div>`;
+        }
+
+        setTimeout(() => {
+            for(let i=0; i<6; i++) {
+                const isInverse = metrics[i].type === "inverse";
+                
+                // Veriyi kopyala ve performansa göre sırala
+                let sortedList = agentData.map(a => ({ name: a.name, val: a.vals[i] }));
+                sortedList.sort((a, b) => isInverse ? a.val - b.val : b.val - a.val);
+
+                const bestVal = sortedList[0].val;
+                const worstVal = sortedList[sortedList.length - 1].val;
+
+                const colors = sortedList.map(item => {
+                    if (item.val === bestVal) return '#2563eb'; // En İyi - Mavi
+                    if (item.val === worstVal) return '#ef4444'; // En Kötü - Kırmızı
+                    return '#75B900'; // Normal - Duman Yeşil
+                });
+
+                new Chart(document.getElementById(`chart-${i}`).getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: sortedList.map(s => s.name),
+                        datasets: [{
+                            label: metrics[i].name,
+                            data: sortedList.map(s => s.val),
+                            backgroundColor: colors,
+                            borderRadius: 5
+                        }]
+                    },
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false }, title: { display: true, text: metrics[i].name, color: '#334155', font: {size: 14, weight: 'bold'} } }
+                    }
+                });
+            }
+        }, 200);
+    }
+
+    function showNormalizationStep() {
+        document.getElementById('step3').classList.remove('hidden');
+        const minMaxBody = document.getElementById('minMaxBody');
+        const weightBody = document.getElementById('weightBody');
+        
+        minMaxBody.innerHTML = metrics.map((m, i) => {
+            const vals = agentData.map(a => a.vals[i]);
+            return `<tr><td>${m.name}</td>
+                <td><input type="number" id="min-${i}" value="${Math.min(...vals)}"></td>
+                <td><input type="number" id="max-${i}" value="${Math.max(...vals)}"></td></tr>`;
+        }).join('');
+
+        weightBody.innerHTML = metrics.map((m, i) => `
+            <tr><td>${m.name}</td><td><input type="number" id="w-${i}" value="${m.weight}"></td></tr>
+        `).join('');
+    }
+
+    function calculateFinal() {
+        let normalizedData = [];
+        const weights = metrics.map((_, i) => parseFloat(document.getElementById(`w-${i}`).value));
+
+        agentData.forEach(agent => {
+            let total = 0;
+            let scores = [];
+            agent.vals.forEach((val, i) => {
+                const min = parseFloat(document.getElementById(`min-${i}`).value);
+                const max = parseFloat(document.getElementById(`max-${i}`).value);
+                const weight = weights[i];
+                let norm = (max === min) ? 1 : (metrics[i].type === "normal" ? (val - min) / (max - min) : (max - val) / (max - min));
+                norm = Math.max(0, Math.min(1, norm));
+                let score = Math.round(norm * (weight * 10));
+                scores.push(score);
+                total += score;
+            });
+            normalizedData.push({ name: agent.name, scores, total: Math.round(total) });
+        });
+
+        normalizedData.sort((a, b) => b.total - a.total);
+        renderFinal(normalizedData);
+    }
+
+    function renderFinal(data) {
+        document.getElementById('step4').classList.remove('hidden');
+        let html = `<table><thead><tr><th>Sıra</th><th>Agent</th>${metrics.map(m => `<th>${m.name}</th>`).join('')}<th>TOPLAM</th></tr></thead><tbody>`;
+        data.forEach((r, idx) => {
+            html += `<tr>
+                <td>${idx + 1}</td>
+                <td style="text-align:left"><b>${r.name}</b></td>
+                ${r.scores.map(s => `<td><span class="score-badge">${s}</span></td>`).join('')}
+                <td class="total-score">${r.total}</td>
+            </tr>`;
+        });
+        html += `</tbody></table>`;
+        document.getElementById('finalResultArea').innerHTML = html;
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+</script>
+
+</body>
+</html>
